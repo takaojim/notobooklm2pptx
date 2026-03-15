@@ -83,8 +83,9 @@ notobooklm2pptx/
 ├── lib/                    # 📚 核心功能庫
 │   ├── image_cleaner_lama.py   # Lama Cleaner 去背模組
 │   ├── ocr_opensource.py       # EasyOCR 辨識模組
-│   ├── pdf_processor.py        # PDF 處理
-│   ├── pptx_generator.py       # PPTX 生成
+│   ├── pdf_processor.py        # PDF 處理模組
+│   ├── image_processor.py      # 圖片來源處理模組
+│   ├── pptx_generator.py       # PPTX 生成模組
 │   └── config.py               # 參數設定
 ├── tools/                  # 🛠️ 輔助工具
 │   ├── convert_ultimate.py     # ⭐ 高品質轉換腳本 (CLI)

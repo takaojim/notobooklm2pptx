@@ -219,5 +219,5 @@ A: 查看 `references.md` 的「Gemini API」
 
 ---
 
-*Memory Bank 索引 v1.1*
-*最後更新: 2026-02-22*
+*Memory Bank 索引 v1.2*
+*最後更新: 2026-03-15*

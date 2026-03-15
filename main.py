@@ -93,6 +93,9 @@ def main():
 
     console.print(f"[green]成功載入 {len(images)} 頁[/green]")
 
+    import time
+    from datetime import datetime
+    start_time = time.time()
     slides_data = []
 
     for i, img in enumerate(images):
@@ -133,12 +136,20 @@ def main():
         slides_data.append(slide_info)
 
     if slides_data:
+        end_time = time.time()
+        duration = end_time - start_time
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+        
         from lib.config import get_output_path
-        output_filename = output_base + "_converted.pptx"
+        output_filename = f"({timestamp})_{output_base}_converted.pptx"
         output_path = get_output_path(output_filename)
         saved = create_pptx(slides_data, output_path)
+        
+        duration_str = f"{int(duration // 60)} 分 {int(duration % 60)} 秒" if duration > 60 else f"{duration:.1f} 秒"
+        
         for p in saved:
-            console.print(f"\n[bold green]完成！檔案已儲存為：{p}[/bold green]")
+            console.print(f"\n[bold green]完成！總耗時: {duration_str}[/bold green]")
+            console.print(f"[bold green]檔案已儲存為：{p}[/bold green]")
     else:
         console.print("[red]沒有產生任何資料[/red]")
 

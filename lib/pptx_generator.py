@@ -61,9 +61,10 @@ def _build_presentation(slides_subset, slide_w_inches, slide_h_inches):
             p.text = text
 
             # 字型大小：依實際投影片高度動態計算（非硬編碼）
+            # 係數 0.90：中文字框高度 ≈ 字體大小 × 0.9（考慮 PPTX 文字框內邊距）
             box_height_rel = (ymax - ymin) / 1000
-            calculated_size = int(box_height_rel * slide_h_pt * 0.75)
-            calculated_size = max(8, min(100, calculated_size))
+            calculated_size = int(box_height_rel * slide_h_pt * 0.90)
+            calculated_size = max(8, min(120, calculated_size))
             p.font.size = Pt(calculated_size)
 
             if block.get('is_bold'):

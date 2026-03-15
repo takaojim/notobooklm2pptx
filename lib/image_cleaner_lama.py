@@ -1,6 +1,6 @@
 """
 使用 Lama Cleaner (IOPaint) 進行圖片清理
-專業級文字移除和背景修復
+恢復 V1.0 (b43df195) 設計：小遮罩、無合併、無形態學運算
 """
 
 from PIL import Image, ImageDraw
@@ -9,50 +9,38 @@ import io
 import lib.config
 
 
-def create_text_mask_from_ocr(pil_image, text_blocks, expand_pixels=15):
+def create_text_mask_from_ocr(pil_image, text_blocks, expand_pixels=5):
     """
-    根據 OCR 結果建立文字遮罩，並使用形態學膨脹確保邊緣覆蓋完整。
+    根據 OCR 結果建立文字遮罩。
 
-    Args:
-        pil_image: PIL Image 物件
-        text_blocks: OCR 辨識的文字區塊列表
-        expand_pixels: 矩形邊界擴大像素數（預設 15，比原本 5 大以改善邊緣殘留）
-
-    Returns:
-        PIL Image (遮罩，白色=要移除的區域)
+    恢復 V1.0 設計：
+    - expand_pixels=5（小擴展）
+    - 無形態學運算（無 dilate、無 close）
+    - 無文字區塊合併
+    以保持遮罩小而精確，避免 LaMa 大面積插值產生灰影。
     """
-    import cv2
-
     mask = Image.new('L', pil_image.size, 0)
     draw = ImageDraw.Draw(mask)
 
     img_width, img_height = pil_image.size
 
     for block in text_blocks:
-        if 'box_2d' not in block:
-            continue
-        box = block['box_2d']  # [ymin, xmin, ymax, xmax]，0-1000 比例
+        if 'box_2d' in block:
+            box = block['box_2d']
 
-        ymin = int((box[0] / 1000) * img_height)
-        xmin = int((box[1] / 1000) * img_width)
-        ymax = int((box[2] / 1000) * img_height)
-        xmax = int((box[3] / 1000) * img_width)
+            ymin = int((box[0] / 1000) * img_height)
+            xmin = int((box[1] / 1000) * img_width)
+            ymax = int((box[2] / 1000) * img_height)
+            xmax = int((box[3] / 1000) * img_width)
 
-        # 初步矩形擴大
-        ymin = max(0, ymin - expand_pixels)
-        xmin = max(0, xmin - expand_pixels)
-        ymax = min(img_height, ymax + expand_pixels)
-        xmax = min(img_width, xmax + expand_pixels)
+            ymin = max(0, ymin - expand_pixels)
+            xmin = max(0, xmin - expand_pixels)
+            ymax = min(img_height, ymax + expand_pixels)
+            xmax = min(img_width, xmax + expand_pixels)
 
-        draw.rectangle([xmin, ymin, xmax, ymax], fill=255)
+            draw.rectangle([xmin, ymin, xmax, ymax], fill=255)
 
-    # 形態學膨脹：進一步圓滑遮罩邊緣，減少尖角殘留
-    mask_np = np.array(mask)
-    kernel_size = max(3, expand_pixels)
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
-    mask_np = cv2.dilate(mask_np, kernel, iterations=1)
-
-    return Image.fromarray(mask_np)
+    return mask
 
 
 # Global cache for Lama models
@@ -107,18 +95,10 @@ def clean_image_with_lama(pil_image, mask, model_name='lama'):
     """
     使用 Lama Cleaner 移除圖片中的文字。
 
-    改善策略：
-    - 使用 HDStrategy.CROP 對高解析度圖片分區處理，比 ORIGINAL 效果更好
-    - crop_trigger_size=1280：裁切區域小於此值時以原始解析度修復
-    - crop_margin=128：提供足夠的上下文讓 Lama 更準確地填補背景
-
-    Args:
-        pil_image: PIL Image 物件
-        mask: PIL Image 遮罩（白色=要移除）
-        model_name: 模型名稱
-
-    Returns:
-        處理後的 PIL Image 或 None
+    恢復 V1.0 (b43df195) 設定：
+    - HDStrategy.ORIGINAL
+    - resize_limit=512（輕量，LaMa 工作量小）
+    - crop_margin=32
     """
     global _failed_models
 
@@ -135,25 +115,13 @@ def clean_image_with_lama(pil_image, mask, model_name='lama'):
         image_np = np.array(pil_image)
         mask_np = np.array(mask)
 
-        # 依圖片大小選擇最佳策略
-        img_w, img_h = pil_image.size
-        if max(img_w, img_h) > 1024:
-            # 大圖：CROP 策略，對每個文字區塊分別以高解析度修復
-            config = InpaintRequest(
-                hd_strategy=HDStrategy.CROP,
-                hd_strategy_crop_margin=128,       # 給足夠的上下文
-                hd_strategy_crop_trigger_size=1280, # 大於此值才縮圖
-                hd_strategy_resize_limit=2048,
-            )
-            print(f"  [Lama] 大圖模式（CROP策略），圖片尺寸: {img_w}x{img_h}")
-        else:
-            # 小圖：直接以原始解析度處理
-            config = InpaintRequest(
-                hd_strategy=HDStrategy.ORIGINAL,
-                hd_strategy_crop_margin=64,
-                hd_strategy_crop_trigger_size=800,
-                hd_strategy_resize_limit=1024,
-            )
+        # V1.0 原始設定
+        config = InpaintRequest(
+            hd_strategy=HDStrategy.ORIGINAL,
+            hd_strategy_crop_margin=32,
+            hd_strategy_crop_trigger_size=512,
+            hd_strategy_resize_limit=512,
+        )
 
         result_np = model(image_np, mask_np, config)
 
@@ -175,56 +143,44 @@ def clean_image_with_lama(pil_image, mask, model_name='lama'):
 
 
 def _fallback_cv2_inpaint(pil_image, mask):
-    """
-    OpenCV Inpainting 備援方案（當 Lama 不可用時）。
-    使用 Navier-Stokes 演算法（INPAINT_NS），適合較小的文字遮罩。
-    """
+    """OpenCV Inpainting 備援（當 Lama 不可用時）。"""
     try:
         import cv2
         image_np = np.array(pil_image)
         mask_np = np.array(mask)
-
-        # 確保遮罩為 uint8
         if mask_np.dtype != np.uint8:
             mask_np = mask_np.astype(np.uint8)
-
-        # INPAINT_TELEA 對文字修復效果通常優於 INPAINT_NS
-        result_np = cv2.inpaint(image_np, mask_np, inpaintRadius=7, flags=cv2.INPAINT_TELEA)
+        img_bgr = cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR)
+        result_bgr = cv2.inpaint(img_bgr, mask_np, 7, cv2.INPAINT_TELEA)
         print("  [cv2] OpenCV Inpainting 完成")
-        return Image.fromarray(result_np)
+        return Image.fromarray(cv2.cvtColor(result_bgr, cv2.COLOR_BGR2RGB))
     except Exception as e:
         print(f"  [cv2] OpenCV 備援也失敗: {e}")
         return None
 
 
-def clean_image_lama_auto(pil_image, ocr_engine='easyocr', model_name='lama', expand_pixels=15, mask_min_confidence=0.1):
+def clean_image_lama_auto(pil_image, ocr_engine='easyocr', model_name='lama',
+                           expand_pixels=None, mask_min_confidence=None):
     """
     自動偵測文字並使用 Lama Cleaner 清理。
 
-    流程：
-    1. 使用低信心度門檻（預設 0.1）的 OCR 偵測所有可能的文字位置（用於建立遮罩）
-    2. 形態學膨脹遮罩，確保文字邊緣完整覆蓋
-    3. Lama Cleaner 修復（大圖用 CROP 策略）
-
-    注意：遮罩用 OCR 使用 min_confidence（比 PPTX 文字框用的 0.3 更寬鬆），
-    目的是確保遮罩覆蓋率最大化，即使有誤判也無妨，因為 Lama 會以背景填補。
-
-    Args:
-        pil_image: PIL Image 物件
-        ocr_engine: OCR 引擎
-        model_name: Lama 模型名稱
-        expand_pixels: 遮罩擴大像素（預設 15）
-        mask_min_confidence: 遮罩辨識的信心度門檻（預設 0.1）
-
-    Returns:
-        處理後的 PIL Image 或 None
+    恢復 V1.0 流程：
+    1. OCR 偵測（原始結果，不合併）
+    2. 建立小遮罩（expand=5，無形態學）
+    3. LaMa ORIGINAL 策略修復
     """
+    if expand_pixels is None:
+        expand_pixels = lib.config.DEFAULT_MASK_EXPAND_PIXELS
+    if mask_min_confidence is None:
+        mask_min_confidence = lib.config.DEFAULT_MASK_MIN_CONFIDENCE
+
     try:
-        # 使用低門檻偵測更多文字（遮罩用途，不影響 PPTX 文字框品質）
-        print(f"  [1/3] OCR 偵測文字位置（遮罩模式，門檻 {mask_min_confidence}）...")
+        print(f"  [1/3] OCR 偵測文字位置...")
         from lib.ocr_opensource import extract_text_opensource
 
-        text_blocks = extract_text_opensource(pil_image, engine=ocr_engine, min_confidence=mask_min_confidence)
+        text_blocks = extract_text_opensource(
+            pil_image, engine=ocr_engine, min_confidence=mask_min_confidence
+        )
 
         if not text_blocks:
             print("  [警告] 未偵測到文字，返回原圖")
@@ -232,7 +188,7 @@ def clean_image_lama_auto(pil_image, ocr_engine='easyocr', model_name='lama', ex
 
         print(f"  [OCR] 偵測到 {len(text_blocks)} 個文字區塊")
 
-        print("  [2/3] 建立遮罩（含形態學膨脹）...")
+        print("  [2/3] 建立文字遮罩（V1.0 小遮罩模式）...")
         mask = create_text_mask_from_ocr(pil_image, text_blocks, expand_pixels)
 
         print("  [3/3] Lama Cleaner 修復...")
@@ -242,4 +198,6 @@ def clean_image_lama_auto(pil_image, ocr_engine='easyocr', model_name='lama', ex
 
     except Exception as e:
         print(f"  [錯誤] 自動清理失敗: {e}")
+        import traceback
+        traceback.print_exc()
         return None

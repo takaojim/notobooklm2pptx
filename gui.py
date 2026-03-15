@@ -54,12 +54,15 @@ def main(page: ft.Page):
         else:
             logging.info(msg)
 
-    def run_conversion(images, page_sizes, output_base, expand_pixels=15, mask_min_conf=0.1):
+    def run_conversion(images, page_sizes, output_base, expand_pixels=8, mask_min_conf=0.1):
         """核心轉換流程，供 PDF 與圖片路徑共用"""
+        import time
+        from datetime import datetime
         from lib.image_cleaner_lama import clean_image_lama_auto
         from lib.ocr_opensource import extract_text_opensource
         from lib.pptx_generator import create_pptx
 
+        start_time = time.time()
         slides_data = []
         total_pages = len(images)
 
@@ -102,15 +105,25 @@ def main(page: ft.Page):
             progress_bar.value = page_num / total_pages
             page.update()
 
+        end_time = time.time()
+        duration = end_time - start_time
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+        
         from lib.config import get_output_path
-        output_filename = output_base + "_converted.pptx"
+        # 檔名加註完成時間 (yyyyMMdd_HHmm)
+        output_filename = f"({timestamp})_{output_base}_converted.pptx"
         output_path = get_output_path(output_filename)
+        
         saved = create_pptx(slides_data, output_path)
+        
+        duration_str = f"{int(duration // 60)} 分 {int(duration % 60)} 秒" if duration > 60 else f"{duration:.1f} 秒"
+        
         for p in saved:
-            log(f"完成！檔案已儲存為：{p}", "green")
-            status_text.value = f"完成！{os.path.basename(p)}"
+            log(f"完成！總耗時: {duration_str}", "green")
+            log(f"檔案已儲存為：{p}", "green")
+            status_text.value = f"完成 ({duration_str})！{os.path.basename(p)}"
 
-        page.snack_bar = ft.SnackBar(ft.Text(f"轉換完成！共產生 {len(saved)} 個檔案"))
+        page.snack_bar = ft.SnackBar(ft.Text(f"轉換完成！耗時 {duration_str}，共產生 {len(saved)} 個檔案"))
         page.snack_bar.open = True
 
     def process_file(file_path, source_type):

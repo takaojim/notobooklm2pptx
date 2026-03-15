@@ -8,9 +8,12 @@
 - [x] **OCR 文字辨識**: EasyOCR，支援中英文與動態門檻 (Min Confidence) 調整
 - [x] **圖片清理 (多種方案)**:
   - [x] Lama Cleaner (IOPaint) - 專業級，效果最佳 ⭐ 支援 HD 裁剪與遮罩擴展 (Expand Pixels) 設定
-  - [x] OpenCV Inpaint - 基礎方案 (作為 Lama 失敗時的備用 fallback)
-  - [x] Gemini API - 需配額 (已棄用/改為本地優先)
+  - [x] **品質優化**: 縮減預設遮罩範圍並優化形態學處理，消除背景模糊殘影 (2026-03-11)
 - [x] **PPTX 生成**: python-pptx，完整功能，支援直式(Portrait)與橫式(Landscape)自適應版面
+- [x] **產出管理**:
+  - [x] **時間功能**: 新增轉換耗時計時功能 (GUI/CLI) (2026-03-11)
+  - [x] **檔名自動化**: 產出檔案自動添加時間戳記 `(yyyyMMdd_HHmm)` (2026-03-11)
+  - [x] **獨立安裝檔**: 完成 Inno Setup 安裝腳本與 PyInstaller 打包配置 (v1.1)
 
 ### 工具程式
 - [x] **CLI 版本**: main.py（互動式選單）
@@ -81,27 +84,19 @@
 
 ## 版本歷史
 
-### v3.1 (2026-03-xx) - 圖片支援與進階控制 ⭐
-- ✅ 支援圖片資料夾與多檔轉換 (不再侷限 PDF)
-- ✅ 開放 GUI / CLI 進階參數：自訂「遮罩擴展 (Expand Pixels)」與「OCR門檻 (Min Confidence)」
-- ✅ 全面修復 Flet tkinter 視窗對話框當機問題 (改用 Threading 隔離)
-- ✅ 支援直式與橫式混合來源，產出 PPTX 時自動切換版面
-- ✅ 使用 PyInstaller 打包為獨立視窗應用程式
+### v1.1 (2026-03-11) - 圖片支援與進階控制 ⭐
+- ✅ **支援圖片來源**: 支援讀取單張、多張圖片或整個圖片資料夾
+- ✅ **進階參數設定**: 在 GUI / CLI 加入「遮罩擴展 (Expand Pixels)」與「OCR門檻 (Min Confidence)」微調功能
+- ✅ **啟動效能優化**: 實現 GUI 延遲載入 (Lazy Loading)，解決啟動黑屏問題
+- ✅ **穩定性提升**: 使用 Threading 隔離視窗對話框，修復 Flet tkinter 鎖死問題
+- ✅ **獨立安裝程式**: 提供 PyInstaller 打包與 Inno Setup 安裝檔 (.exe)
+- ✅ **自動化檔名**: 輸出檔名格式統一為 `(yyyyMMdd_HHmm)_檔名.pptx`
 
-### v3.0 (2026-02-08) - 終極版
-- ✅ 整合 Lama Cleaner (IOPaint)
-- ✅ 專業級圖片清理
-- ✅ 完全免費方案
-- ✅ 整理目錄結構
-- ✅ 更新 Memory Bank
+### v1.0 (2026-02-08) - 本地免費版首發
+- ✅ 整合 Lama Cleaner (IOPaint) 與 EasyOCR
+- ✅ 移除所有 Google API 依賴，達成 100% 本地轉型
+- ✅ 整理目錄結構並忽略日誌與測試檔
 
-### v2.0 (2026-02-08) - 免費版
-- ✅ 整合 EasyOCR
-- ✅ 建立統一設定模組
-- ✅ 改進錯誤處理
-- ✅ 多種轉換方案
-
-### v1.0 (2026-02-07) - 初始版
+### v0.x (2026-02-07) - 初始實驗版 (Legacy)
 - ✅ 基本 PDF 轉 PPTX 功能
-- ✅ CLI 和 GUI 介面
-- ✅ Gemini API 整合
+- ✅ Gemini API 雲端版原型

@@ -18,6 +18,7 @@
 *   **`iopaint` (Lama Cleaner)**: 本地執行的 AI 圖片修復模型，用於去除背景上的文字與水印。
 *   **`flet`**: 基於 Flutter 的 Python GUI 框架，用於開發桌面視窗介面。
 *   **`rich`, `questionary`**: 提供現代化的 CLI 互動體驗。
+*   **`PyInstaller`, `Inno Setup`**: 用於產出 Windows 獨立執行檔 (.exe) 與安裝程式。
 
 ## 系統架構
 
@@ -26,6 +27,7 @@
 *   **`pdf_processor.py`**: 負責將 PDF 頁面轉換為 PIL Image 物件。
 *   **`ocr_opensource.py`**: 封裝 EasyOCR，負責提取文字內容與位置 (bbox)。
 *   **`image_cleaner_lama.py`**: 封裝 Lama Cleaner，負責去除圖片上的文字，生成乾淨背景。
+*   **`image_processor.py`**: 處理非 PDF 的圖片來源輸入。
 *   **`pptx_generator.py`**: 將清理後的背景圖與提取的文字組合成 PPTX 檔案。
 *   **`config.py`**: 集中管理全域常數與設定。
 
