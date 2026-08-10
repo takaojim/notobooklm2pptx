@@ -9,16 +9,13 @@ import io
 import lib.config
 
 
-def create_text_mask_from_ocr(pil_image, text_blocks, expand_pixels=5):
+def create_text_mask_from_ocr(pil_image, text_blocks, expand_pixels=12):
     """
     根據 OCR 結果建立文字遮罩。
-
-    恢復 V1.0 設計：
-    - expand_pixels=5（小擴展）
-    - 無形態學運算（無 dilate、無 close）
-    - 無文字區塊合併
-    以保持遮罩小而精確，避免 LaMa 大面積插值產生灰影。
+    使用 expand_pixels 擴展與 cv2.dilate 確保無漏洞覆蓋文字筆劃邊緣。
     """
+    import cv2
+
     mask = Image.new('L', pil_image.size, 0)
     draw = ImageDraw.Draw(mask)
 
@@ -40,7 +37,23 @@ def create_text_mask_from_ocr(pil_image, text_blocks, expand_pixels=5):
 
             draw.rectangle([xmin, ymin, xmax, ymax], fill=255)
 
-    return mask
+    # 進行適度膨脹與水平長形連通膨脹，防止標題後半段或細微筆劃殘留
+    mask_np = np.array(mask)
+
+    if expand_pixels > 25:
+        # 動態連鎖膨脹：當迴圈要求更大擴展時，採用大核閉合運算將同行/同區域文字連成完整大方框
+        kernel_large = cv2.getStructuringElement(cv2.MORPH_RECT, (expand_pixels, int(expand_pixels * 0.8)))
+        mask_dilated = cv2.morphologyEx(mask_np, cv2.MORPH_CLOSE, kernel_large, iterations=1)
+        mask_dilated = cv2.dilate(mask_dilated, kernel_large, iterations=1)
+    else:
+        # 一般筆劃膨脹
+        kernel_gen = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        mask_dilated = cv2.dilate(mask_np, kernel_gen, iterations=1)
+        # 水平長形膨脹 (適度 15x5 膨脹，保護卡片背景與外框線條)
+        kernel_horiz = cv2.getStructuringElement(cv2.MORPH_RECT, (15, 5))
+        mask_dilated = cv2.dilate(mask_dilated, kernel_horiz, iterations=1)
+
+    return Image.fromarray(mask_dilated)
 
 
 # Global cache for Lama models
@@ -123,18 +136,18 @@ def clean_image_with_lama(pil_image, mask, model_name='lama'):
             hd_strategy_resize_limit=512,
         )
 
+        import cv2
         result_np = model(image_np, mask_np, config)
 
-        # IOPaint 回傳 BGR，需轉回 RGB
-        if len(result_np.shape) == 3 and result_np.shape[2] == 3:
-            import cv2
+        # IOPaint model returns BGR image numpy array, convert to RGB for PIL Image
+        if isinstance(result_np, np.ndarray) and len(result_np.shape) == 3 and result_np.shape[2] == 3:
             result_np = cv2.cvtColor(result_np, cv2.COLOR_BGR2RGB)
 
         return Image.fromarray(result_np)
 
     except ImportError:
-        print("  [錯誤] 未安裝 iopaint。請執行: pip install iopaint")
-        return None
+        print("  [錯誤] 未安裝 iopaint。切換至 OpenCV 備援模式...")
+        return _fallback_cv2_inpaint(pil_image, mask)
     except Exception as e:
         if model_name not in _failed_models:
             print(f"  [錯誤] Lama Cleaner 失敗: {e}")
@@ -146,10 +159,9 @@ def _fallback_cv2_inpaint(pil_image, mask):
     """OpenCV Inpainting 備援（當 Lama 不可用時）。"""
     try:
         import cv2
-        image_np = np.array(pil_image)
-        mask_np = np.array(mask)
-        if mask_np.dtype != np.uint8:
-            mask_np = mask_np.astype(np.uint8)
+        rgb_img = pil_image.convert('RGB')
+        image_np = np.array(rgb_img, dtype=np.uint8)
+        mask_np = np.array(mask, dtype=np.uint8)
         img_bgr = cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR)
         result_bgr = cv2.inpaint(img_bgr, mask_np, 7, cv2.INPAINT_TELEA)
         print("  [cv2] OpenCV Inpainting 完成")

@@ -42,11 +42,12 @@ def process_pdf_ultimate(pdf_path, output_name=None, max_pages=None,
     # 1. PDF 轉圖片（高解析度）
     console.print("\n[yellow]步驟 1/3: 解析 PDF（高解析度）...[/yellow]")
     try:
-        all_images = pdf_to_images(pdf_path, dpi=dpi)
+        all_images, page_sizes = pdf_to_images(pdf_path, dpi=dpi)
         total_pages = len(all_images)
         
         if max_pages and max_pages < total_pages:
             images = all_images[:max_pages]
+            page_sizes = page_sizes[:max_pages]
             console.print(f"[yellow]⚠️  僅處理前 {max_pages} 頁（共 {total_pages} 頁）[/yellow]")
         else:
             images = all_images
@@ -67,7 +68,7 @@ def process_pdf_ultimate(pdf_path, output_name=None, max_pages=None,
         page_num = i + 1
         console.print(f"[bold]處理第 {page_num}/{len(images)} 頁[/bold]")
         
-        slide_info = {}
+        slide_info = {'page_size': page_sizes[i]}
         
         # 2a. Lama Cleaner 清理背景
         try:
@@ -75,7 +76,8 @@ def process_pdf_ultimate(pdf_path, output_name=None, max_pages=None,
                 img, 
                 ocr_engine='easyocr',
                 model_name=model,
-                expand_pixels=expand_pixels
+                expand_pixels=expand_pixels if expand_pixels else 10,
+                mask_min_confidence=0.15
             )
             
             if cleaned_img:
@@ -110,11 +112,11 @@ def process_pdf_ultimate(pdf_path, output_name=None, max_pages=None,
         if max_pages and max_pages < total_pages:
             output_name = f"{base_name}_Lama_前{max_pages}頁.pptx"
         else:
-            output_name = f"{base_name}_Lama.pptx"
+            output_name = f"{base_name}_converted.pptx"
     
     try:
-        from lib.config import get_output_path
-        output_path = get_output_path(output_name)
+        output_dir = os.path.dirname(os.path.abspath(pdf_path))
+        output_path = os.path.join(output_dir, output_name)
         create_pptx(slides_data, output_path)
         console.print(f"\n[bold green]✓ 完成！{output_name}[/bold green]")
         console.print(f"\n輸出位置: {os.path.abspath(output_path)}")

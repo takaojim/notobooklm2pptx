@@ -34,12 +34,15 @@ venv/
 ENV/
 .venv
 
-# 專案特定
+# 專案特定與金鑰安全
 .env
 .env.local
-output/*.pptx
-*.pptx
-!example.pptx
+provider_config.json
+*.key
+*.pem
+secrets.json
+output/
+!output/.gitkeep
 
 # 模型檔案（太大）
 *.pth
@@ -50,6 +53,7 @@ models/
 test_*.pdf
 temp/
 trials/
+sdd/
 *.bak
 *.tmp
 

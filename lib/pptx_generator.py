@@ -13,6 +13,39 @@ from pptx.enum.text import PP_ALIGN
 from lib.config import get_slide_dimensions, is_portrait
 
 
+
+SIMPLIFIED_TO_TRADITIONAL = str.maketrans({
+    '国': '國', '体': '體', '划': '劃', '画': '畫', '图': '圖',
+    '设': '設', '计': '計', '标': '標', '注': '註', '维': '維', '质': '質',
+    '产': '產', '查': '查', '关': '關', '检': '檢', '测': '測', '视': '視',
+    '觉': '覺', '极': '極', '速': '速', '构': '構', '通': '通', '统': '統',
+    '动': '動', '进': '進', '处': '處', '理': '理', '变': '變', '数': '數',
+    '应': '應', '用': '用', '现': '現', '场': '場', '项': '項', '目': '目',
+    '员': '員', '单': '單', '位': '位', '线': '線', '点': '點', '长': '長',
+    '宽': '寬', '高': '高', '阶': '階', '段': '段', '层': '層', '样': '樣',
+    '本': '本', '书': '書', '面': '面', '选': '選', '择': '擇', '开': '開',
+    '门': '門', '窗': '窗', '墙': '牆', '楼': '樓', '梯': '梯', '规': '規',
+    '范': '範', '准': '準', '确': '確', '认': '認', '证': '證', '报': '報',
+    '告': '告', '总': '總', '结': '結', '务': '務', '实': '實', '导': '導',
+    '入': '入', '强': '強', '化': '化', '优': '優', '适': '適', '合': '合',
+    '联': '聯', '网': '網', '络': '絡', '资': '資', '源': '源', '料': '料',
+    '库': '庫', '储': '儲', '存': '存', '环': '環', '境': '境', '艺': '藝',
+    '术': '術', '双': '雙', '重': '重', '创': '創', '造': '造', '建': '建',
+    '筑': '築', '级': '級', '别': '別', '类': '類', '型': '型', '组': '組',
+    '织': '織', '架': '架', '简': '簡', '介': '介', '说': '說', '明': '明',
+    '显': '顯', '示': '示', '签': '籤', '记': '記', '录': '錄', '备': '備',
+    '份': '份', '发': '發', '布': '布', '展': '展', '维': '維', '护': '護',
+    '权': '權', '限': '限', '执': '執', '行': '行', '运': '運', '转': '轉',
+})
+
+
+def to_traditional_chinese(text: str) -> str:
+    """將簡體字與常見詞庫強制轉換為繁體中文 (zh-TW)。"""
+    if not text:
+        return ""
+    return text.translate(SIMPLIFIED_TO_TRADITIONAL)
+
+
 def _build_presentation(slides_subset, slide_w_inches, slide_h_inches):
     """
     建立單一 Presentation 物件，包含 slides_subset 中所有頁面。
@@ -41,48 +74,65 @@ def _build_presentation(slides_subset, slide_w_inches, slide_h_inches):
 
         # 2. 文字區塊
         for block in slide_data.get('text_blocks', []):
-            text = block.get('text', '')
-            if not text:
+            raw_text = block.get('text', '')
+            if not raw_text.strip():
                 continue
+            text = to_traditional_chinese(raw_text)
 
             # box_2d: [ymin, xmin, ymax, xmax]，座標比例 0-1000
             ymin, xmin, ymax, xmax = block.get('box_2d', [0, 0, 0, 0])
 
             left   = (xmin / 1000) * prs.slide_width
             top    = (ymin / 1000) * prs.slide_height
-            width  = ((xmax - xmin) / 1000) * prs.slide_width
+            raw_w  = ((xmax - xmin) / 1000) * prs.slide_width
+            # 擴展寬度緩衝 (+30%)，防止文字框預設邊距擠壓導致文字過早折行與上下重疊
+            width  = min(prs.slide_width - left, raw_w * 1.30)
             height = ((ymax - ymin) / 1000) * prs.slide_height
 
             textbox = slide.shapes.add_textbox(left, top, width, height)
             tf = textbox.text_frame
             tf.word_wrap = True
+            tf.margin_left = Inches(0.05)
+            tf.margin_right = Inches(0.05)
+            tf.margin_top = Inches(0)
+            tf.margin_bottom = Inches(0)
 
-            p = tf.paragraphs[0]
-            p.text = text
+            # 處理多行文字 (\n) 情況：逐行填入段落並全套套用樣式
+            lines = [l for l in text.split('\n')]
+            if not lines:
+                continue
 
-            # 字型大小：依實際投影片高度動態計算（非硬編碼）
-            # 係數 0.90：中文字框高度 ≈ 字體大小 × 0.9（考慮 PPTX 文字框內邊距）
-            box_height_rel = (ymax - ymin) / 1000
-            calculated_size = int(box_height_rel * slide_h_pt * 0.90)
+            # 計算該區塊的目標字體大小
+            if 'font_size_pt' in block:
+                calculated_size = int(round(block['font_size_pt']))
+            else:
+                box_height_rel = (ymax - ymin) / 1000
+                calculated_size = int(box_height_rel * slide_h_pt * 0.90)
             calculated_size = max(8, min(120, calculated_size))
-            p.font.size = Pt(calculated_size)
-
-            if block.get('is_bold'):
-                p.font.bold = True
 
             color_hex = block.get('color', '000000').replace('#', '')
             try:
-                p.font.color.rgb = RGBColor.from_string(color_hex)
+                rgb_color = RGBColor.from_string(color_hex)
             except Exception:
-                p.font.color.rgb = RGBColor(0, 0, 0)
+                rgb_color = RGBColor(0, 0, 0)
 
+            is_bold = block.get('is_bold', False)
             align = block.get('align', 'left').lower()
             if 'center' in align:
-                p.alignment = PP_ALIGN.CENTER
+                align_type = PP_ALIGN.CENTER
             elif 'right' in align:
-                p.alignment = PP_ALIGN.RIGHT
+                align_type = PP_ALIGN.RIGHT
             else:
-                p.alignment = PP_ALIGN.LEFT
+                align_type = PP_ALIGN.LEFT
+
+            for idx, line_str in enumerate(lines):
+                p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
+                p.text = line_str
+                p.font.size = Pt(calculated_size)
+                p.font.bold = is_bold
+                p.font.color.rgb = rgb_color
+                p.alignment = align_type
+                p.space_after = Pt(calculated_size * 0.3)  # 段落後適度間距
 
     return prs
 

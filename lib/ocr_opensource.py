@@ -170,9 +170,12 @@ def get_easyocr_reader():
         try:
             _easyocr_reader = easyocr.Reader(['ch_tra', 'en'], gpu=False, model_storage_directory=MODELS_DIR, download_enabled=False)
         except Exception as e:
-            print(f"  [EasyOCR Init Error] {e}")
-            print(f"  [EasyOCR] 請確認模型檔案已存在於: {MODELS_DIR}")
-            raise e
+            print(f"  [EasyOCR] 本地模型未就緒，嘗試下載: {e}")
+            try:
+                _easyocr_reader = easyocr.Reader(['ch_tra', 'en'], gpu=False, model_storage_directory=MODELS_DIR, download_enabled=True)
+            except Exception as download_e:
+                print(f"  [EasyOCR Init Error] {download_e}")
+                raise download_e
     return _easyocr_reader
 
 def _merge_easyocr_results(results, x_threshold=30, y_threshold=10):
@@ -229,7 +232,8 @@ def extract_text_with_easyocr(pil_image, min_confidence=0.3):
         import numpy as np
 
         reader = get_easyocr_reader()
-        img_array = np.array(pil_image)
+        rgb_image = pil_image.convert('RGB')
+        img_array = np.array(rgb_image, dtype=np.uint8)
         # V1.0：使用原始結果，不合併，確保遮罩小而精確
         results = reader.readtext(img_array)
 

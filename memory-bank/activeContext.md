@@ -1,43 +1,22 @@
-# Active Context: Clean & Free (本地轉型)
+# Active Context (Memory Bank)
 
-將專案從依賴 Google API 的雲端版，轉型為**完全免費、無 API 配額的本地應用程式**。目前已完成 v1.1 版本開發，包含圖片來源支援、進階參數調整與獨立安裝包發布。目前的重點在於穩定性測試與安裝程式的最佳化。
+## 當前焦點 (Current Focus)
+- **v2.0 基準版本奠定完成**：包含 Planner / Vision / Layout / QA 多 Agent 架構、3-Tier Fallback、語意雜訊過濾器、卡片背景防護與多 Provider (Gemini / Ollama / Native) 彈性切換。
+- 準備上傳 Git 倉庫 (GitHub main 分支)。
 
-## 進度 (Progress)
+## 最近完成的變更 (Recent Changes)
+1. **三層備援機制 (3-Tier Fallback)**：
+   - **Tier 1 (Cloud VLM/LLM)**：主要 Provider (Gemini 2.0 / 1.5 Pro)。
+   - **Tier 2 (Local LLM)**：當 Tier 1 失敗或觸發 429 時，自動調用 QA Provider (如 Ollama)。修復 JSON 語法解析容錯。
+   - **Tier 3 (Pure Python Heuristics)**：當無 AI/Ollama 可用時，使用純 Python 規則進行文字清洗。
+2. **語意智慧雜訊過濾器 (`_filter_noise_blocks`)**：
+   - 無條件 100% 保留繁體中文、英文字詞與常規數字。
+   - 僅過濾背景建築藍圖線條產生的純符號/亂碼幾何雜訊。
+3. **卡片背景防護 (Card Container Preservation)**：
+   - 將 `DEFAULT_MASK_EXPAND_PIXELS` 設為 `12px`，將 `agent_layout.py` 的動態擴張上限鎖定在 `15px`。
+   - 防止遮罩過度蔓延吞噬 PPTX 中的白色圓角卡片外框。
+4. **VLM 誤報過濾 (`agent_qa.py`)**：
+   - 過濾非視覺模型回應 `No background image provided` 字串，避免引發無效 QA 3-Loop 重試死鎖。
 
-*   [x] **移除 Google API 依賴**：刪除 `google-genai` 與 `.env` API Key 設定，專案完全轉向本地模型。
-*   [x] **整合 Lama Cleaner**：取代雲端圖片清理 API，實現本地高精度去背。
-*   [x] **整合 EasyOCR**：取代雲端 OCR API，實現本地多語言辨識與排版還原。
-*   [x] **清理專案結構 (2026-02-22)**：
-    *   建立 `logs/` 資料夾並移入所有日誌檔，透過 `.gitignore` 禁止上傳。
-    *   建立 `trials/` 十資料夾存放試錯腳本、備份檔及單次性工具（如 `create_icon.py`）。
-    *   將雜亂的入口腳本 (`convert_free.py`, `convert_ultimate.py`) 移至 `tools/`。
-    *   精簡根目錄，僅保留 `main.py` 與 `gui.py` 作為核心入口。
-*   [x] **深層優化產出品質 (2026-03-11)**：
-    *   **背景優化**：改用 LaMa `ORIGINAL` 策略，並實作「遮罩區塊合併」邏輯，解決複雜背景（如電路、箭頭）的殘影與抹除不均問題。
-    *   **文字優化**：新增 EasyOCR 「行內合併」演算法，解決文字塊破碎、排版跑位與異常空白問題。
-    *   **細節調整**：微調遮罩信心門檻 (0.1 -> 0.15)，防止誤刪非文字的精細圖示。
-*   [x] **新增執行時間紀錄**：在 GUI 與 CLI 界面即時顯示轉換總耗時。
-*   [x] **自動加註完成時間**：產出檔案名稱現在改為 `(yyyyMMdd_HHmm)_fileName.pptx` 格式，方便管理。
-*   [x] **更新文檔與參考**：更新 `README.md` 以及 Memory Bank。
-*   [x] **優化 CLI 與 GUI**：確保雙介面順暢運作，並且修復 `flet` + `tkinter` 當機鎖死的問題。
-*   [x] **豐富來源支援**：除了 PDF，現在也完整支援直接選擇「圖片資料夾」或「多選圖片」進行轉換。
-*   [x] **開放進階設定**：在 GUI 中加入「遮蓋擴展 px」與「遮罩門檻」讓使用者根據來源自行微調。
-*   [x] **修正啟動效能與打包錯誤 (2026-03-11)**：
-    *   實現 `gui.py` 延遲載入 (Lazy Loading)，解決啟動「黑慢」問題。
-    *   修正 `NotebookLM2PPTX.spec` 確保 `models/` 與 `lib/` 被正確打包。
-    *   統一發布版本號為 **v1.1** (UI, Installer, Documentation)。
-    *   在 GUI 加入啟動環境檢查機制。
-*   [x] **本地應用程式打包 (Pyinstaller + Inno Setup)**：完成 `.exe` 安裝檔設計 (`setup_script.iss`)。
-
-## 待辦事項 (Todos)
-
-1.  **安裝程式測試 (v1.1.x)**：針對 `setup_script.iss` 產出的安裝包進行不同作業系統環境的安裝測試。
-2.  **效能基準測試**：收集不同硬體（特別是有無 NVIDIA GPU）的轉換速數據，提供給使用者參考。
-3.  **模型管理介面**：研究在 GUI 中提供「手動下載/更新模型」的進度條，而非僅靠啟動時的自動下載。
-
-## 重要決策與注意事項
-
-*   **完全免費**：這是專案的核心價值主張，未來開發需優先考慮不增加使用者成本的方案。
-*   **本地優先**：所有 AI 功能都需能在本地執行，確保隱私與離線可用性。
-*   **清理原則**：定期檢查並移除未使用的腳本與暫存檔，保持專案輕量化。
-*   **模型快取**：提醒使用者首次使用需下載模型，這是一次性的成本。
+## 下一步 (Next Steps)
+- 上傳 Git 提交並推送到 GitHub 儲存庫。
