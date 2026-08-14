@@ -786,7 +786,12 @@ def main(page: ft.Page):
                 ft.Text("執行日誌:", weight="bold"),
                 ft.Container(
                     content=log_column,
-                    border=ft.Border.all(1, ft.Colors.GREY),
+                    border=ft.Border(
+                        top=ft.BorderSide(1, ft.Colors.GREY),
+                        right=ft.BorderSide(1, ft.Colors.GREY),
+                        bottom=ft.BorderSide(1, ft.Colors.GREY),
+                        left=ft.BorderSide(1, ft.Colors.GREY),
+                    ),
                     border_radius=10,
                     padding=10,
                     bgcolor=ft.Colors.GREY_100,
